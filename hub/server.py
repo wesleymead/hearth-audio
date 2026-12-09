@@ -24,6 +24,7 @@ from typing import Any
 from common.flipper_ir import InfraredFileError, parse_flipper_ir
 from hub.metadata import ShairportMetadataReader
 from hub.soundboard import MAX_UPLOAD, Soundboard
+from hub import updates
 from node.agent import audio_capabilities, hardware_model
 
 
@@ -312,6 +313,8 @@ class HubStore:
             now = time.time()
             self._prune_browser_nodes(now)
             value = copy.deepcopy(self.state)
+            if getattr(self, "_airplay_stream_active", False):
+                value["system"]["playback"]["state"] = "playing"
             value["nodes"].extend(copy.deepcopy(list(self.browser_nodes.values())))
             playback_channels = int(value["system"]["settings"].get("playbackChannels", 2))
             for node in value["nodes"]:
@@ -382,6 +385,10 @@ class HubStore:
         with self.lock:
             self._prune_browser_nodes(time.time())
             groups = status.get("server", {}).get("groups", [])
+            self._airplay_stream_active = any(
+                stream.get("id") == "AirPlay" and stream.get("status") == "playing"
+                for stream in status.get("server", {}).get("streams", [])
+            )
             connected_web_clients = [
                 client
                 for group in groups
@@ -830,6 +837,9 @@ class HubHandler(BaseHTTPRequestHandler):
         return value
 
     def do_GET(self) -> None:  # noqa: N802
+        if self.path == "/api/updates":
+            self._json(updates.status)
+            return
         if self.path == "/api/soundboard":
             self._json(self.store.soundboard.snapshot())
             return
@@ -880,6 +890,23 @@ class HubHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:  # noqa: N802
         try:
+            if self.path == "/api/updates/install":
+                origin = self.headers.get("Origin", "")
+                if (self.client_address[0] not in {"127.0.0.1", "::1"} or
+                        origin not in {"http://localhost:8080", "http://127.0.0.1:8080"} or
+                        self.headers.get("X-Hearth-Update") != "install"):
+                    self._error(403, "Install from the Hub touchscreen at localhost:8080.")
+                    return
+                if not updates.status["available"]:
+                    self._error(409, "No newer release is available.")
+                    return
+                try:
+                    subprocess.run(["sudo", "-n", "/usr/bin/systemctl", "start", "--no-block", "hearth-update.service"], check=True, timeout=5)
+                except (OSError, subprocess.SubprocessError):
+                    self._error(HTTPStatus.SERVICE_UNAVAILABLE, "Could not start the Hub update service.")
+                    return
+                self._json({"started": True}, HTTPStatus.ACCEPTED)
+                return
             if self.path == "/api/soundboard/upload":
                 self._sound_upload()
                 return
@@ -1404,6 +1431,7 @@ def main() -> None:
     args = parser.parse_args()
     server = make_server(args.host, args.port, args.state, args.metadata_pipe, DISCOVERY_PORT)
     server.RequestHandlerClass.store.soundboard.start()
+    updates.start()
     print(f"Hearth Audio hub listening at http://{args.host}:{args.port}")
     try:
         server.serve_forever()

@@ -76,7 +76,13 @@
         </div>
       </section>
 
+      <section class="view" id="view-updates">
+        <h1>Software updates</h1><p id="release-status">Checking…</p>
+        <button id="release-install" class="primary-button" disabled>Install and restart Hub</button>
+        <button data-view="system">Back to System</button>
+      </section>
       <section class="view" id="view-system">
+        <button class="secondary-button" data-view="updates">Software updates</button>
         <div class="section-heading"><div><p class="eyebrow">HUB</p><h1>System</h1></div></div>
         <div class="system-grid">
           <article class="info-card"><span>Hub</span><strong id="system-hardware">Raspberry Pi</strong><small>Local playback</small></article>

@@ -1,0 +1,8 @@
+[Unit]
+Description=Install a stable Hearth Hub application release
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/hearth-update
+TimeoutStartSec=10min

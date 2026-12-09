@@ -47,6 +47,12 @@ class MetadataReaderTests(unittest.TestCase):
         self.reader.feed(item("ssnc", "PICT", content))
         self.assertEqual(self.store.artwork, (content, "image/png"))
 
+    def test_first_frame_and_unrelated_disconnect(self):
+        self.reader.feed(item("ssnc", "pffr") + item("ssnc", "disc"))
+        self.assertEqual(self.store.playback["state"], "playing")
+        self.reader.feed(item("ssnc", "pend"))
+        self.assertEqual(self.store.playback["state"], "stopped")
+
 
 if __name__ == "__main__":
     unittest.main()

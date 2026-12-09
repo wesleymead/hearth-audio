@@ -84,9 +84,9 @@ class ShairportMetadataReader:
                 self.store.apply_playback(self.pending)
         elif code == "PICT" and payload:
             self.store.set_artwork(payload, _artwork_type(payload))
-        elif code in {"pbeg", "prsm"}:
+        elif code in {"pbeg", "pffr", "prsm"}:
             self.store.apply_playback({"state": "playing", "source": "AirPlay 2", "live": True})
-        elif code in {"pend", "disc"}:
+        elif code == "pend":
             self.pending = {}
             self.store.apply_playback(
                 {

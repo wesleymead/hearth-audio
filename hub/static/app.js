@@ -1097,6 +1097,24 @@ function soundSelection() {
 }
 
 function bindEvents() {
+  const updatePage = async () => {
+    if (!$("#view-updates").classList.contains("active")) return;
+    try {
+      const release = await api("/api/updates");
+      const local = ["localhost", "127.0.0.1"].includes(location.hostname);
+      $("#release-status").textContent = "Installed " + release.installed + " · " + release.message + (local ? "" : " · Install from the Hub touchscreen");
+      $("#release-install").disabled = !local || !release.available;
+    } catch { $("#release-status").textContent = "Waiting for Hub…"; $("#release-install").disabled = true; }
+  };
+  setInterval(updatePage, 10000);
+  $("#release-install").onclick = async () => {
+    if (!confirm("Install the release and restart the Hub?")) return;
+    try {
+      await api("/api/updates/install", {method:"POST", headers:{"X-Hearth-Update":"install"}, body:"{}"});
+      $("#release-status").textContent = "Update started. The Hub will restart after the release passes tests.";
+      $("#release-install").disabled = true;
+    } catch (error) { $("#release-status").textContent = error.message; }
+  };
   $("#soundboard-enabled").addEventListener("change", async event => {
     const control = event.target;
     control.disabled = true;
@@ -1149,6 +1167,7 @@ function bindEvents() {
     const view = button.dataset.view;
     $$(".view").forEach(panel => panel.classList.toggle("active", panel.id === `view-${view}`));
     $$(".rail-button").forEach(item => item.classList.toggle("active", item.dataset.view === view));
+    if (view === "updates") updatePage();
   }));
   $("#close-settings").addEventListener("click", event => {
     event.preventDefault();

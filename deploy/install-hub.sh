@@ -17,5 +17,6 @@ if ! id hearth >/dev/null 2>&1; then
 fi
 install -d -m 0755 -o hearth -g hearth /var/lib/hearth-audio
 sh "$PROJECT_DIR/deploy/install-airplay2.sh"
+sh "$PROJECT_DIR/deploy/install-updater.sh"
 sh "$PROJECT_DIR/deploy/install-hub-audio.sh"
 echo "Hub installed. Open http://$(hostname).local:8080 on your local network."

@@ -1,0 +1,27 @@
+#!/bin/sh
+set -eu
+umask 022
+override=/etc/systemd/system/hearth-hub.service.d/90-hearth-release.conf
+active=/opt/hearth-audio
+if [ -f "$override" ]; then active=$(sed -n 's/^WorkingDirectory=//p' "$override"); fi
+cd "$active"
+tag=$(runuser -u hearth -- python3 -Bc 'from hub.updates import latest; t,new=latest(); print(t if new else "")')
+[ -n "$tag" ] || exit 0
+case "$tag" in *[!v0-9.]*) exit 1;; esac
+install -d -m 0755 /opt/hearth-releases
+stage=$(mktemp -d /opt/hearth-releases/release.XXXXXX)
+chmod 0755 "$stage"
+git clone --quiet --depth 1 --branch "$tag" https://github.com/wesleymead/hearth-audio.git "$stage"
+cd "$stage"
+runuser -u hearth -- python3 -Bc 'from hub.updates import VERSION; import sys; sys.exit("Release version mismatch") if "v"+VERSION != sys.argv[1] else None' "$tag"
+runuser -u hearth -- python3 -B -m unittest discover -q
+install -d "$(dirname "$override")"
+if [ -f "$override" ]; then cp "$override" "$stage/.previous-unit"; fi
+printf '[Service]\nWorkingDirectory=%s\n' "$stage" > "$override.tmp"
+mv "$override.tmp" "$override"
+systemctl daemon-reload
+if systemctl restart hearth-hub && curl --retry 8 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8080/api/health; then exit 0; fi
+if [ -f "$stage/.previous-unit" ]; then cp "$stage/.previous-unit" "$override"; else rm -f "$override"; fi
+systemctl daemon-reload
+systemctl restart hearth-hub
+exit 1
